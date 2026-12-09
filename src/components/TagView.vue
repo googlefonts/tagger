@@ -310,6 +310,7 @@ onBeforeUnmount(() => {
                 </svg>
             </span>
             <span class="tag-family">{{ props.tagging?.font.name }}</span>
+            <span v-if="props.tagging?.font.local" class="local-badge" title="From a local file, not from Google Fonts">local</span>
             <span class="tag-score" v-if="props.tagging && !('scores' in props.tagging)">
                 Score: <input type="number" v-model.lazy="props.tagging.score" style="width: 60px;" @change="markTouched" />
             </span>

@@ -18,6 +18,7 @@ import UntaggedAxes from "./components/UntaggedAxes.vue";
 import PlaceholderTagAdder from "./components/PlaceholderTagAdder.vue";
 import LazyCard from "./components/LazyCard.vue";
 import ScriptStarter from "./components/ScriptStarter.vue";
+import LocalFontAdder from "./components/LocalFontAdder.vue";
 import vSelect from "vue-select";
 
 Vue.component("v-select", vSelect);
@@ -35,6 +36,7 @@ Vue.component("untagged-axes", UntaggedAxes);
 Vue.component("sample-text", SampleText);
 Vue.component("placeholder-tag-adder", PlaceholderTagAdder);
 Vue.component("script-starter", ScriptStarter);
+Vue.component("local-font-adder", LocalFontAdder);
 Vue.component("lazy-card", LazyCard);
 
 var app = new Vue({

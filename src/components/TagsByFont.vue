@@ -107,6 +107,9 @@ const convertToVariable = (tagging: Tagging) => {
   <div>
     <h3>Tags for:</h3>
     <v-select v-model="font" :options="props.gf.families.map(f => f.name)"></v-select>
+    <div v-if="selectedFamily?.local" class="local-font-note">
+      Local file. This family, or this version of it, is not on Google Fonts.
+    </div>
     <div>
       <label>Font size:</label>
       <input type="range" v-model="fontSize" min="8" max="100" default="32" /> {{ fontSize }}pt

@@ -132,6 +132,14 @@ h1,h2,h3 { margin-top: 0; margin-bottom: 0; }
 .tag-scripts-label { display: inline-block; min-width: 200px; margin-right: 12px; }
 .tag-duplicate .script-select { min-width: 180px; }
 .script-mode { margin-left: 8px; padding: 2px 8px; background: #fde68a; border-radius: 4px; font-weight: bold; }
+.local-font-note { margin: 4px 0; padding: 2px 8px; background: #e0e7ff; border-radius: 4px; }
+.local-badge { margin-right: 8px; padding: 0 6px; background: #e0e7ff; border-radius: 4px; font-size: 0.8em; }
+.drop-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(224, 231, 255, 0.85); border: 4px dashed #6366f1;
+  font-size: 1.6em; pointer-events: none;
+}
 .vf-tag-axis {
     padding: 5px;
     margin: 5px;

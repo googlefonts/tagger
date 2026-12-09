@@ -299,12 +299,16 @@ export class Font {
   axes: Axis[]; // Array of axis objects
   subsets: string[]; // Scripts the font supports, from the family metadata
   taggings: Tagging[]; // Array to hold taggings
+  // The font comes from a file the user gave in this session, not from the
+  // Google Fonts API. See src/localfont.ts.
+  local: boolean;
 
   constructor(name: string, axes: Axis[], taggings: Tagging[] = [], subsets: string[] = []) {
     this.name = name;
     this.axes = axes;
     this.taggings = taggings;
     this.subsets = subsets;
+    this.local = false;
   }
 
   get isVF() {
@@ -437,6 +441,10 @@ export class GF {
   // Every tagging as it was loaded, keyed by taggingKey, as CSV text. Save
   // changes compares against this to find what this session changed.
   baselineRows: Map<string, string>;
+  // The tags CSV as it was loaded. The loader skips the rows of families the
+  // app does not know. A family added from a local file later in the session
+  // gets its rows from this text.
+  loadedCSV: string;
 
   constructor() {
     this.familyData = {};
@@ -448,6 +456,7 @@ export class GF {
     this.commit = "refs/heads/main";
     this.prNumber = null;
     this.baselineRows = new Map();
+    this.loadedCSV = "";
   }
   async getFamilyData() {
     let data = await loadText("family_data.json");
@@ -633,55 +642,90 @@ export class GF {
         return response.text();
       })
       .then((csvText) => {
-        const lines = csvText.split("\n");
-        // Collect variable tag entries keyed by "familyName,tagName"
-        const variableEntries: Record<string, { family: Font; tag: Tag; scores: { location: Location; score: number }[]; scripts: string[] }> = {};
-        for (let line of lines) {
-          const [familyName, axisStr, tagName, scoreStr, scriptStr] = parseCSVLine(line);
-          let score: number = parseFloat(scoreStr);
-          const scripts = scriptsFromCSV(scriptStr);
-          if (!familyName || !tagName) {
-            console.warn(
-              "Skipping line due to missing family name or tag name:",
-              line
-            );
-            continue;
-          }
-          const family = this.family(familyName);
-          if (family === undefined || family.name === undefined) {
-            continue;
-          }
-          const tag = this.tags[tagName];
-          if (!tag) {
-            console.warn("Unknown tag:", tagName, "for family:", familyName);
-            continue;
-          }
-          if (axisStr && axisStr.includes("@")) {
-            const [axisNames, axisVals] = axisStr.split("@");
-            const names = axisNames.split(",");
-            const vals = axisVals.split(",");
-            const location: Location = {};
-            for (let j = 0; j < names.length; j++) {
-              location[names[j]] = parseFloat(vals[j]);
-            }
-            const key = `${familyName},${tagName},${scriptsToCSV(scripts)}`;
-            if (!variableEntries[key]) {
-              variableEntries[key] = { family, tag, scores: [], scripts };
-            }
-            variableEntries[key].scores.push({ location, score });
-          } else {
-            family.taggings.push(new StaticTagging(family, tag, score, scripts));
-          }
-        }
-        // Create VariableTaggings from grouped entries
-        for (const entry of Object.values(variableEntries)) {
-          entry.family.taggings.push(new VariableTagging(entry.family, entry.tag, entry.scores, entry.scripts));
-        }
+        this.loadedCSV = csvText;
+        this.readTaggings(csvText);
         this.baselineRows = this.currentRows();
       })
       .catch((error) => {
         console.error("Error loading taggings:", error);
       });
+  }
+
+  // Read the rows of a tags CSV into taggings on the families. With
+  // onlyFamily, read the rows of that family and no other.
+  private readTaggings(csvText: string, onlyFamily?: Font) {
+    const lines = csvText.split("\n");
+    // Collect variable tag entries keyed by "familyName,tagName"
+    const variableEntries: Record<string, { family: Font; tag: Tag; scores: { location: Location; score: number }[]; scripts: string[] }> = {};
+    for (let line of lines) {
+      const [familyName, axisStr, tagName, scoreStr, scriptStr] = parseCSVLine(line);
+      let score: number = parseFloat(scoreStr);
+      const scripts = scriptsFromCSV(scriptStr);
+      if (!familyName || !tagName) {
+        console.warn(
+          "Skipping line due to missing family name or tag name:",
+          line
+        );
+        continue;
+      }
+      if (onlyFamily && familyName !== onlyFamily.name) {
+        continue;
+      }
+      const family = onlyFamily || this.family(familyName);
+      if (family === undefined || family.name === undefined) {
+        continue;
+      }
+      const tag = this.tags[tagName];
+      if (!tag) {
+        console.warn("Unknown tag:", tagName, "for family:", familyName);
+        continue;
+      }
+      if (axisStr && axisStr.includes("@")) {
+        const [axisNames, axisVals] = axisStr.split("@");
+        const names = axisNames.split(",");
+        const vals = axisVals.split(",");
+        const location: Location = {};
+        for (let j = 0; j < names.length; j++) {
+          location[names[j]] = parseFloat(vals[j]);
+        }
+        const key = `${familyName},${tagName},${scriptsToCSV(scripts)}`;
+        if (!variableEntries[key]) {
+          variableEntries[key] = { family, tag, scores: [], scripts };
+        }
+        variableEntries[key].scores.push({ location, score });
+      } else {
+        family.taggings.push(new StaticTagging(family, tag, score, scripts));
+      }
+    }
+    // Create VariableTaggings from grouped entries
+    for (const entry of Object.values(variableEntries)) {
+      entry.family.taggings.push(new VariableTagging(entry.family, entry.tag, entry.scores, entry.scripts));
+    }
+  }
+
+  // Add a family from a font file the user gave, for a family that is not on
+  // Google Fonts yet. If the app knows the family already, the file's axes
+  // and scripts replace the ones from the metadata and the taggings stay:
+  // this is a new version of a family, for example one with a new axis. A
+  // new family gets the rows the CSV has for it already, and those rows are
+  // its baseline, so Save changes writes only what this session changes.
+  addLocalFamily(name: string, axes: Axis[], subsets: string[]): Font {
+    let family = this.family(name);
+    if (family) {
+      family.axes = axes;
+      family.subsets = subsets;
+    } else {
+      family = new Font(name, axes, [], subsets);
+      this.families.push(family);
+      this.readTaggings(this.loadedCSV, family);
+      for (const tagging of family.taggings) {
+        const csv = tagging.toCSV();
+        if (csv === "") continue;
+        this.baselineRows.set(taggingKey(family.name, tagging.tag.name, tagging.scripts), csv);
+      }
+    }
+    family.local = true;
+    return family;
   }
 
   // Every tagging in memory that has a score, keyed by taggingKey, as CSV
